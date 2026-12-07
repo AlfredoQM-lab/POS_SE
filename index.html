@@ -96,7 +96,7 @@
         <div>
           <h2 class="text-base font-semibold text-white">Línea de Tiempo: Cursos y Alumnos por Mes de Inicio</h2>
           <p class="text-xs text-slate-400 mt-0.5">
-            Haz clic en cualquier curso dentro de un mes para ver el listado de alumnos y su detalle.
+            Haz clic en un mes para ver todos sus alumnos únicos o en un curso para ver los alumnos de ese curso.
           </p>
         </div>
         <span id="resumenTimeline" class="text-xs text-cyan-400 font-medium">0 meses · 0 cursos</span>
@@ -107,11 +107,11 @@
         <p class="text-xs text-slate-500">Sin datos para mostrar en la línea de tiempo.</p>
       </div>
 
-      <!-- Panel desplegado al hacer clic en un curso -->
+      <!-- Panel desplegado al hacer clic en un mes o curso -->
       <div id="panelAlumnosSeleccion" class="hidden bg-slate-950 border border-cyan-500/40 rounded-xl p-4 space-y-3">
         <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 border-b border-slate-800 pb-2.5">
           <div>
-            <span class="text-[11px] uppercase tracking-wider text-cyan-400 font-semibold">Alumnos del curso seleccionado</span>
+            <span id="etiquetaPanelAlumnos" class="text-[11px] uppercase tracking-wider text-cyan-400 font-semibold">Alumnos seleccionados</span>
             <h3 id="tituloPanelAlumnos" class="text-sm font-bold text-white mt-0.5">-</h3>
           </div>
           <div class="flex items-center gap-2">
@@ -157,7 +157,8 @@
   <script>
     const JSON_GIT_URL = "./pos_se_sincerado.json";
     let allRows = [];
-    let selectedSlot = null; // { mesInicio, codCurso, curso, filas }
+    // tipo: "curso" | "mes"
+    let selectedSlot = null;
 
     const pick = (row, keys, fallback = "") => {
       for (const k of keys) {
@@ -197,33 +198,56 @@
       }
 
       const alumnosMap = new Map();
+      const cursosPorAlumno = new Map();
+
       for (const f of selectedSlot.filas) {
         if (!alumnosMap.has(f.alumno)) {
           alumnosMap.set(f.alumno, f);
         }
+        if (!cursosPorAlumno.has(f.alumno)) {
+          cursosPorAlumno.set(f.alumno, new Set());
+        }
+        if (f.codCurso || f.curso) {
+          cursosPorAlumno.get(f.alumno).add(f.codCurso || f.curso);
+        }
       }
+
       const alumnosList = [...alumnosMap.values()].sort((a, b) =>
         a.alumno.localeCompare(b.alumno, undefined, { numeric: true })
       );
 
       panel.classList.remove("hidden");
-      document.getElementById("tituloPanelAlumnos").textContent =
-        `${selectedSlot.mesInicio} · ${selectedSlot.codCurso ? selectedSlot.codCurso + " - " : ""}${selectedSlot.curso} (${alumnosList.length} ${alumnosList.length === 1 ? "alumno" : "alumnos"})`;
+      if (selectedSlot.tipo === "mes") {
+        document.getElementById("etiquetaPanelAlumnos").textContent = "Alumnos únicos del mes de inicio";
+        document.getElementById("tituloPanelAlumnos").textContent =
+          `Mes ${selectedSlot.mesInicio} · ${alumnosList.length} ${alumnosList.length === 1 ? "alumno único" : "alumnos únicos"} (${selectedSlot.totalCursos} ${selectedSlot.totalCursos === 1 ? "curso" : "cursos"})`;
+      } else {
+        document.getElementById("etiquetaPanelAlumnos").textContent = "Alumnos del curso seleccionado";
+        document.getElementById("tituloPanelAlumnos").textContent =
+          `${selectedSlot.mesInicio} · ${selectedSlot.codCurso ? selectedSlot.codCurso + " - " : ""}${selectedSlot.curso} (${alumnosList.length} ${alumnosList.length === 1 ? "alumno" : "alumnos"})`;
+      }
 
-      document.getElementById("listaAlumnosCurso").innerHTML = alumnosList.map(a => `
-        <button type="button" data-alumno="${escapeHtml(a.alumno)}"
-          class="btn-alumno-chip text-left bg-slate-900 hover:bg-slate-800 border border-slate-800 hover:border-cyan-500/60 rounded-lg p-2.5 transition">
-          <div class="flex items-center justify-between gap-2">
-            <span class="font-mono text-xs font-bold text-cyan-300">${escapeHtml(a.alumno)}</span>
-            <span class="text-[11px] text-slate-400">Ciclo ${escapeHtml(a.ciclo)}</span>
-          </div>
-          <div class="text-[11px] text-slate-300 mt-1 flex items-center justify-between gap-2">
-            <span>Per: ${escapeHtml(a.periodoMat)}</span>
-            <span class="text-amber-300 font-semibold">Nota: ${escapeHtml(a.notaMat ?? a.notaHist ?? "-")}</span>
-          </div>
-          <div class="text-[10px] text-slate-400 truncate mt-0.5">${escapeHtml(a.estadoCruce)}</div>
-        </button>
-      `).join("");
+      document.getElementById("listaAlumnosCurso").innerHTML = alumnosList.map(a => {
+        const cantCursosAlu = cursosPorAlumno.get(a.alumno)?.size || 0;
+        const subInfo = selectedSlot.tipo === "mes"
+          ? `${cantCursosAlu} ${cantCursosAlu === 1 ? "curso en el mes" : "cursos en el mes"}`
+          : `Per: ${a.periodoMat} · Nota: ${a.notaMat ?? a.notaHist ?? "-"}`;
+
+        return `
+          <button type="button" data-alumno="${escapeHtml(a.alumno)}"
+            class="btn-alumno-chip text-left bg-slate-900 hover:bg-slate-800 border border-slate-800 hover:border-cyan-500/60 rounded-lg p-2.5 transition">
+            <div class="flex items-center justify-between gap-2">
+              <span class="font-mono text-xs font-bold text-cyan-300">${escapeHtml(a.alumno)}</span>
+              <span class="text-[11px] text-slate-400">Ciclo ${escapeHtml(a.ciclo)}</span>
+            </div>
+            <div class="text-[11px] text-slate-300 mt-1 flex items-center justify-between gap-2">
+              <span>${escapeHtml(subInfo)}</span>
+              ${selectedSlot.tipo === "mes" ? `<span class="text-amber-300 font-semibold">Nota: ${escapeHtml(a.notaMat ?? a.notaHist ?? "-")}</span>` : ""}
+            </div>
+            <div class="text-[10px] text-slate-400 truncate mt-0.5">${escapeHtml(a.estadoCruce)}</div>
+          </button>
+        `;
+      }).join("");
 
       document.querySelectorAll(".btn-alumno-chip").forEach(btn => {
         btn.addEventListener("click", () => {
@@ -250,7 +274,6 @@
         return;
       }
 
-      // Agrupar por mesInicio -> cursoKey -> registros
       const mesesMap = new Map();
       let totalCursosSlots = 0;
 
@@ -288,11 +311,29 @@
         totalCursosSlots += cursosArr.length;
 
         const alumnosMesSet = new Set();
-        cursosArr.forEach(c => c.alumnosSet.forEach(al => alumnosMesSet.add(al)));
+        const filasMes = [];
+        cursosArr.forEach(c => {
+          c.alumnosSet.forEach(al => alumnosMesSet.add(al));
+          filasMes.push(...c.filas);
+        });
+
+        const mesSlotIdx = slotsRegistry.length;
+        slotsRegistry.push({
+          tipo: "mes",
+          mesInicio: mes,
+          totalCursos: cursosArr.length,
+          filas: filasMes
+        });
+
+        const cantAlumnosMes = alumnosMesSet.size;
+        const isMesSelected = selectedSlot &&
+          selectedSlot.tipo === "mes" &&
+          selectedSlot.mesInicio === mes;
 
         const cardsHtml = cursosArr.map(c => {
           const idx = slotsRegistry.length;
           slotsRegistry.push({
+            tipo: "curso",
             mesInicio: c.mesInicio,
             codCurso: c.codCurso,
             curso: c.curso,
@@ -301,13 +342,14 @@
 
           const cantAlumnos = c.alumnosSet.size;
           const isSelected = selectedSlot &&
+            selectedSlot.tipo === "curso" &&
             selectedSlot.mesInicio === c.mesInicio &&
             selectedSlot.codCurso === c.codCurso &&
             selectedSlot.curso === c.curso;
 
           return `
             <button type="button" data-slot-idx="${idx}"
-              class="btn-timeline-curso group text-left rounded-xl p-3 border transition ${
+              class="btn-timeline-item group text-left rounded-xl p-3 border transition ${
                 isSelected
                   ? "bg-cyan-950/60 border-cyan-400 ring-1 ring-cyan-400/50"
                   : "bg-slate-950/90 hover:bg-slate-800/90 border-slate-800 hover:border-cyan-500/50"
@@ -332,13 +374,21 @@
           <div class="relative">
             <span class="absolute -left-[31px] top-1 w-3.5 h-3.5 rounded-full bg-cyan-400 ring-4 ring-slate-950"></span>
             <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
-              <div class="flex items-center gap-2.5">
+              <div class="flex flex-wrap items-center gap-2.5">
                 <span class="px-2.5 py-1 rounded-lg bg-cyan-500/15 border border-cyan-500/30 text-cyan-300 font-mono text-xs font-bold">
                   ${escapeHtml(mes)}
                 </span>
                 <span class="text-xs text-slate-400">
-                  ${cursosArr.length} ${cursosArr.length === 1 ? "curso" : "cursos"} · ${alumnosMesSet.size} ${alumnosMesSet.size === 1 ? "alumno" : "alumnos"}
+                  ${cursosArr.length} ${cursosArr.length === 1 ? "curso" : "cursos"} · ${cantAlumnosMes} ${cantAlumnosMes === 1 ? "alumno" : "alumnos"}
                 </span>
+                <button type="button" data-slot-idx="${mesSlotIdx}"
+                  class="btn-timeline-item inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold border transition ${
+                    isMesSelected
+                      ? "bg-cyan-500 text-slate-950 border-cyan-300"
+                      : "bg-cyan-500/15 hover:bg-cyan-500/25 text-cyan-300 border-cyan-500/30"
+                  }">
+                  Ver ${cantAlumnosMes} ${cantAlumnosMes === 1 ? "alumno" : "alumnos"} →
+                </button>
               </div>
             </div>
             <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-2.5">
@@ -350,7 +400,7 @@
 
       resumenEl.textContent = `${mesesOrdenados.length} ${mesesOrdenados.length === 1 ? "mes" : "meses"} · ${totalCursosSlots} ${totalCursosSlots === 1 ? "curso en línea" : "cursos en línea"}`;
 
-      document.querySelectorAll(".btn-timeline-curso").forEach(btn => {
+      document.querySelectorAll(".btn-timeline-item").forEach(btn => {
         btn.addEventListener("click", () => {
           const idx = Number(btn.getAttribute("data-slot-idx"));
           selectedSlot = slotsRegistry[idx] || null;
@@ -360,13 +410,12 @@
         });
       });
 
-      // Si el slot seleccionado ya no existe bajo el filtro actual, ocultar panel
       if (selectedSlot) {
-        const stillExists = slotsRegistry.some(
-          s => s.mesInicio === selectedSlot.mesInicio &&
-               s.codCurso === selectedSlot.codCurso &&
-               s.curso === selectedSlot.curso
-        );
+        const stillExists = slotsRegistry.some(s => {
+          if (s.tipo !== selectedSlot.tipo || s.mesInicio !== selectedSlot.mesInicio) return false;
+          if (s.tipo === "mes") return true;
+          return s.codCurso === selectedSlot.codCurso && s.curso === selectedSlot.curso;
+        });
         if (!stillExists) {
           selectedSlot = null;
         }
@@ -497,25 +546,7 @@
 
     document.getElementById("btnCerrarPanelAlumnos").addEventListener("click", () => {
       selectedSlot = null;
-      renderTimeline(
-        allRows.filter((row) => {
-          const fCarrera = document.getElementById("filtroCarrera").value;
-          const fMes = document.getElementById("filtroMesInicio").value;
-          const fAlumno = document.getElementById("filtroAlumno").value;
-          const fCurso = document.getElementById("filtroCurso").value;
-          const fTexto = document.getElementById("filtroTexto").value.trim().toLowerCase();
-          if (fCarrera && row.carrera !== fCarrera) return false;
-          if (fMes && row.mesInicio !== fMes) return false;
-          if (fAlumno && row.alumno !== fAlumno) return false;
-          const cursoEtiqueta = `${row.codCurso} - ${row.curso}`;
-          if (fCurso && cursoEtiqueta !== fCurso && row.curso !== fCurso) return false;
-          if (fTexto) {
-            const hay = `${row.carrera} ${row.mesInicio} ${row.alumno} ${row.codCurso} ${row.curso} ${row.estadoCruce}`.toLowerCase();
-            if (!hay.includes(fTexto)) return false;
-          }
-          return true;
-        })
-      );
+      updateUI();
     });
 
     document.getElementById("btnAplicarFiltroSeleccion").addEventListener("click", () => {
@@ -524,10 +555,12 @@
       if ([...selMes.options].some(o => o.value === selectedSlot.mesInicio)) {
         selMes.value = selectedSlot.mesInicio;
       }
-      const cursoEtiqueta = selectedSlot.codCurso ? `${selectedSlot.codCurso} - ${selectedSlot.curso}` : selectedSlot.curso;
-      const selCurso = document.getElementById("filtroCurso");
-      if ([...selCurso.options].some(o => o.value === cursoEtiqueta)) {
-        selCurso.value = cursoEtiqueta;
+      if (selectedSlot.tipo === "curso") {
+        const cursoEtiqueta = selectedSlot.codCurso ? `${selectedSlot.codCurso} - ${selectedSlot.curso}` : selectedSlot.curso;
+        const selCurso = document.getElementById("filtroCurso");
+        if ([...selCurso.options].some(o => o.value === cursoEtiqueta)) {
+          selCurso.value = cursoEtiqueta;
+        }
       }
       updateUI();
       document.querySelector("section:last-of-type")?.scrollIntoView({ behavior: "smooth" });
