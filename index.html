@@ -1,0 +1,324 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Análisis POS_SE_SINCERADO — Alumno, Curso y Mes Inicio</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen">
+  <div class="max-w-7xl mx-auto px-4 py-6 space-y-6">
+    <!-- Encabezado -->
+    <header class="flex flex-col md:flex-row md:items-center md:justify-between gap-4 border-b border-slate-800 pb-4">
+      <div>
+        <h1 class="text-2xl font-bold tracking-tight text-white">
+          Visor Académico POS_SE_SINCERADO
+        </h1>
+        <p id="subtituloCarga" class="text-sm text-slate-400 mt-1">
+          Cargando datos desde <code class="text-cyan-400">./data/pos_se_sincerado.json</code>...
+        </p>
+      </div>
+      <div class="flex flex-wrap items-center gap-2">
+        <label class="cursor-pointer bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-medium px-3 py-2 rounded-lg border border-slate-700 transition">
+          Cargar JSON local
+          <input id="inputJsonLocal" type="file" accept=".json" class="hidden" />
+        </label>
+        <button id="btnLimpiar" class="bg-cyan-600 hover:bg-cyan-500 text-slate-950 font-semibold text-xs px-3.5 py-2 rounded-lg transition">
+          Limpiar filtros
+        </button>
+      </div>
+    </header>
+
+    <!-- KPIs -->
+    <section class="grid grid-cols-2 lg:grid-cols-5 gap-3">
+      <div class="bg-slate-900 border border-slate-800 rounded-xl p-4">
+        <div class="text-xs text-slate-400">Registros filtrados</div>
+        <div id="kpiRegistros" class="text-2xl font-bold text-white mt-1">0</div>
+      </div>
+      <div class="bg-slate-900 border border-slate-800 rounded-xl p-4">
+        <div class="text-xs text-slate-400">Alumnos únicos</div>
+        <div id="kpiAlumnos" class="text-2xl font-bold text-cyan-400 mt-1">0</div>
+      </div>
+      <div class="bg-slate-900 border border-slate-800 rounded-xl p-4">
+        <div class="text-xs text-slate-400">Cursos únicos</div>
+        <div id="kpiCursos" class="text-2xl font-bold text-emerald-400 mt-1">0</div>
+      </div>
+      <div class="bg-slate-900 border border-slate-800 rounded-xl p-4">
+        <div class="text-xs text-slate-400">Promedio general</div>
+        <div id="kpiPromedio" class="text-2xl font-bold text-amber-400 mt-1">-</div>
+      </div>
+      <div class="bg-slate-900 border border-slate-800 rounded-xl p-4">
+        <div class="text-xs text-slate-400">Sin historial / En curso</div>
+        <div id="kpiSinHistorial" class="text-2xl font-bold text-rose-400 mt-1">0</div>
+      </div>
+    </section>
+
+    <!-- Filtros -->
+    <section class="bg-slate-900 border border-slate-800 rounded-2xl p-4">
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+        <div>
+          <label class="block text-xs text-slate-400 mb-1">Plan / Carrera</label>
+          <select id="filtroCarrera" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white">
+            <option value="">Todos</option>
+          </select>
+        </div>
+
+        <div>
+          <label class="block text-xs text-slate-400 mb-1">Mes de inicio</label>
+          <select id="filtroMesInicio" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white">
+            <option value="">Todos</option>
+          </select>
+        </div>
+
+        <div>
+          <label class="block text-xs text-slate-400 mb-1">Alumno (código)</label>
+          <select id="filtroAlumno" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white">
+            <option value="">Todos</option>
+          </select>
+        </div>
+
+        <div>
+          <label class="block text-xs text-slate-400 mb-1">Curso</label>
+          <select id="filtroCurso" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white">
+            <option value="">Todos</option>
+          </select>
+        </div>
+
+        <div>
+          <label class="block text-xs text-slate-400 mb-1">Buscar código o curso</label>
+          <input id="filtroTexto" type="text" placeholder="Ej. 2026900159 o Gestión..." class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white placeholder-slate-500" />
+        </div>
+      </div>
+    </section>
+
+    <!-- Resumen visual por Mes de Inicio y Curso -->
+    <section class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4">
+        <h2 class="text-sm font-semibold text-slate-200 mb-3">Distribución por Mes de Inicio</h2>
+        <div id="barsMesInicio" class="space-y-2.5 max-h-64 overflow-y-auto pr-1"></div>
+      </div>
+
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4">
+        <h2 class="text-sm font-semibold text-slate-200 mb-3">Top Cursos por Registros Filtrados</h2>
+        <div id="barsCursos" class="space-y-2.5 max-h-64 overflow-y-auto pr-1"></div>
+      </div>
+    </section>
+
+    <!-- Tabla de detalle -->
+    <section class="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden">
+      <div class="px-4 py-3 border-b border-slate-800 flex items-center justify-between">
+        <h2 class="text-sm font-semibold text-slate-200">Detalle de Registros</h2>
+        <span id="contadorTabla" class="text-xs text-slate-400">Mostrando 0 filas</span>
+      </div>
+      <div class="overflow-x-auto max-h-[520px]">
+        <table class="w-full text-left border-collapse text-xs">
+          <thead class="bg-slate-950 text-slate-300 sticky top-0 z-10">
+            <tr>
+              <th class="p-3 border-b border-slate-800">Plan / Carrera</th>
+              <th class="p-3 border-b border-slate-800">Mes Inicio</th>
+              <th class="p-3 border-b border-slate-800">Alumno</th>
+              <th class="p-3 border-b border-slate-800">Ciclo</th>
+              <th class="p-3 border-b border-slate-800">Curso</th>
+              <th class="p-3 border-b border-slate-800">Periodo Mat.</th>
+              <th class="p-3 border-b border-slate-800">Nota Hist.</th>
+              <th class="p-3 border-b border-slate-800">Nota Mat.</th>
+              <th class="p-3 border-b border-slate-800">Estado / Cotejo</th>
+            </tr>
+          </thead>
+          <tbody id="cuerpoTabla" class="divide-y divide-slate-800/80"></tbody>
+        </table>
+      </div>
+    </section>
+  </div>
+
+  <script>
+    let allRows = [];
+
+    const pick = (row, keys, fallback = "") => {
+      for (const k of keys) {
+        if (row[k] !== undefined && row[k] !== null && String(row[k]).trim() !== "") {
+          return row[k];
+        }
+      }
+      return fallback;
+    };
+
+    const mapRow = (r) => ({
+      carrera: String(pick(r, ["hm_cod_carrera", "cod_carrera", "m_cod_carrera", "h_cod_carrera"], "SIN_CARRERA")),
+      mesInicio: String(pick(r, ["mes_inicio_filtro", "mes_inicio", "vigente_mes_inicio", "m_periodo_matricula", "h_ultimo_periodo_llevado"], "SIN_MES")),
+      alumno: String(pick(r, ["hm_cod_alumno", "cod_alumno", "m_cod_alumno", "h_cod_alumno"], "SIN_ALUMNO")),
+      ciclo: String(pick(r, ["hm_ciclo", "ciclo", "m_ciclo", "h_ciclo"], "-")),
+      codCurso: String(pick(r, ["hm_cod_curso", "cod_curso", "m_cod_curso", "h_cod_curso"], "")),
+      curso: String(pick(r, ["hm_curso", "curso", "m_curso", "h_curso"], "SIN_CURSO")),
+      periodoMat: String(pick(r, ["m_periodo_matricula", "periodo_matricula", "cod_periodo"], "-")),
+      notaHist: pick(r, ["h_promedio_ultimo_intento", "promedio_ultimo_intento"], null),
+      notaMat: pick(r, ["c_promedio_matricula", "c_promedio_ultima_matricula", "promedio_matricula", "promedio"], null),
+      estadoCruce: String(pick(r, ["calc_estado_cruce", "estado_cruce", "calc_validacion_promedio"], "Registro")),
+      raw: r
+    });
+
+    const renderBars = (containerId, entries) => {
+      const el = document.getElementById(containerId);
+      if (!entries.length) {
+        el.innerHTML = `<p class="text-xs text-slate-500">Sin datos para el filtro actual.</p>`;
+        return;
+      }
+      const maxVal = Math.max(...entries.map(([, count]) => count), 1);
+      el.innerHTML = entries.slice(0, 12).map(([label, count]) => {
+        const pct = Math.round((count / maxVal) * 100);
+        return `
+          <div>
+            <div class="flex justify-between text-xs mb-1 gap-2">
+              <span class="text-slate-300 truncate" title="${label}">${label}</span>
+              <span class="text-cyan-400 font-semibold shrink-0">${count}</span>
+            </div>
+            <div class="w-full bg-slate-800 rounded-full h-2 overflow-hidden">
+              <div class="bg-cyan-500 h-2 rounded-full" style="width:${pct}%"></div>
+            </div>
+          </div>
+        `;
+      }).join("");
+    };
+
+    const populateSelect = (selectId, values, currentValue) => {
+      const sel = document.getElementById(selectId);
+      const sorted = [...new Set(values.filter(v => v && v !== "-" && v !== "SIN_CURSO"))].sort((a, b) =>
+        String(a).localeCompare(String(b), undefined, { numeric: true })
+      );
+      sel.innerHTML = `<option value="">Todos</option>` + sorted.map(v =>
+        `<option value="${String(v).replace(/"/g, "&quot;")}">${v}</option>`
+      ).join("");
+      if (currentValue && sorted.includes(currentValue)) {
+        sel.value = currentValue;
+      }
+    };
+
+    const updateUI = () => {
+      const fCarrera = document.getElementById("filtroCarrera").value;
+      const fMes = document.getElementById("filtroMesInicio").value;
+      const fAlumno = document.getElementById("filtroAlumno").value;
+      const fCurso = document.getElementById("filtroCurso").value;
+      const fTexto = document.getElementById("filtroTexto").value.trim().toLowerCase();
+
+      const filtered = allRows.filter((row) => {
+        if (fCarrera && row.carrera !== fCarrera) return false;
+        if (fMes && row.mesInicio !== fMes) return false;
+        if (fAlumno && row.alumno !== fAlumno) return false;
+        const cursoEtiqueta = `${row.codCurso} - ${row.curso}`;
+        if (fCurso && cursoEtiqueta !== fCurso && row.curso !== fCurso) return false;
+        if (fTexto) {
+          const hay = `${row.carrera} ${row.mesInicio} ${row.alumno} ${row.codCurso} ${row.curso} ${row.estadoCruce}`.toLowerCase();
+          if (!hay.includes(fTexto)) return false;
+        }
+        return true;
+      });
+
+      const alumnosUnicos = new Set(filtered.map(r => r.alumno).filter(Boolean)).size;
+      const cursosUnicos = new Set(filtered.map(r => `${r.codCurso}|${r.curso}`)).size;
+
+      const notas = filtered
+        .map(r => r.notaMat !== null && r.notaMat !== "" ? Number(r.notaMat) : (r.notaHist !== null && r.notaHist !== "" ? Number(r.notaHist) : NaN))
+        .filter(n => !Number.isNaN(n));
+
+      const promGeneral = notas.length
+        ? (notas.reduce((acc, n) => acc + n, 0) / notas.length).toFixed(2)
+        : "-";
+
+      const sinHistorial = filtered.filter(r =>
+        r.estadoCruce.toLowerCase().includes("no en [fact_historial_academico_sigu]") ||
+        r.estadoCruce.toLowerCase().includes("en curso")
+      ).length;
+
+      document.getElementById("kpiRegistros").textContent = filtered.length.toLocaleString();
+      document.getElementById("kpiAlumnos").textContent = alumnosUnicos.toLocaleString();
+      document.getElementById("kpiCursos").textContent = cursosUnicos.toLocaleString();
+      document.getElementById("kpiPromedio").textContent = promGeneral;
+      document.getElementById("kpiSinHistorial").textContent = sinHistorial.toLocaleString();
+
+      const countBy = (fn) => {
+        const map = new Map();
+        for (const item of filtered) {
+          const k = fn(item);
+          map.set(k, (map.get(k) || 0) + 1);
+        }
+        return [...map.entries()].sort((a, b) => b[1] - a[1]);
+      };
+
+      renderBars("barsMesInicio", countBy(r => r.mesInicio));
+      renderBars("barsCursos", countBy(r => r.codCurso ? `${r.codCurso} - ${r.curso}` : r.curso));
+
+      const maxRows = 500;
+      const sliceRows = filtered.slice(0, maxRows);
+      document.getElementById("contadorTabla").textContent =
+        `Mostrando ${sliceRows.length} de ${filtered.length} filas`;
+
+      document.getElementById("cuerpoTabla").innerHTML = sliceRows.map(r => `
+        <tr class="hover:bg-slate-800/50">
+          <td class="p-3 text-slate-300">${r.carrera}</td>
+          <td class="p-3 text-cyan-300 font-medium">${r.mesInicio}</td>
+          <td class="p-3 text-white font-mono">${r.alumno}</td>
+          <td class="p-3 text-slate-300">${r.ciclo}</td>
+          <td class="p-3 text-slate-200">${r.codCurso ? `<span class="text-slate-400 font-mono mr-1">${r.codCurso}</span>` : ""}${r.curso}</td>
+          <td class="p-3 text-slate-300">${r.periodoMat}</td>
+          <td class="p-3 text-slate-300">${r.notaHist ?? "-"}</td>
+          <td class="p-3 text-amber-300 font-semibold">${r.notaMat ?? "-"}</td>
+          <td class="p-3 text-slate-300">${r.estadoCruce}</td>
+        </tr>
+      `).join("");
+    };
+
+    const cargarDataset = (jsonObj, fuenteTexto) => {
+      const rawData = Array.isArray(jsonObj) ? jsonObj : (jsonObj.data || []);
+      allRows = rawData.map(mapRow);
+
+      populateSelect("filtroCarrera", allRows.map(r => r.carrera), document.getElementById("filtroCarrera").value);
+      populateSelect("filtroMesInicio", allRows.map(r => r.mesInicio), document.getElementById("filtroMesInicio").value);
+      populateSelect("filtroAlumno", allRows.map(r => r.alumno), document.getElementById("filtroAlumno").value);
+      populateSelect("filtroCurso", allRows.map(r => r.codCurso ? `${r.codCurso} - ${r.curso}` : r.curso), document.getElementById("filtroCurso").value);
+
+      document.getElementById("subtituloCarga").textContent =
+        `${fuenteTexto} · ${allRows.length.toLocaleString()} registros cargados`;
+      updateUI();
+    };
+
+    ["filtroCarrera", "filtroMesInicio", "filtroAlumno", "filtroCurso", "filtroTexto"].forEach(id => {
+      document.getElementById(id).addEventListener("input", updateUI);
+      document.getElementById(id).addEventListener("change", updateUI);
+    });
+
+    document.getElementById("btnLimpiar").addEventListener("click", () => {
+      ["filtroCarrera", "filtroMesInicio", "filtroAlumno", "filtroCurso"].forEach(id => {
+        document.getElementById(id).value = "";
+      });
+      document.getElementById("filtroTexto").value = "";
+      updateUI();
+    });
+
+    document.getElementById("inputJsonLocal").addEventListener("change", (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (ev) => {
+        try {
+          const parsed = JSON.parse(ev.target.result);
+          cargarDataset(parsed, `Archivo local: ${file.name}`);
+        } catch (err) {
+          alert("JSON inválido: " + err.message);
+        }
+      };
+      reader.readAsText(file);
+    });
+
+    fetch("./data/pos_se_sincerado.json")
+      .then((res) => {
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        return res.json();
+      })
+      .then((data) => cargarDataset(data, "Fuente: ./data/pos_se_sincerado.json"))
+      .catch((err) => {
+        document.getElementById("subtituloCarga").innerHTML =
+          `No se pudo cargar <code class="text-cyan-400">./data/pos_se_sincerado.json</code> (${err.message}). Usa <strong>Cargar JSON local</strong> para probar.`;
+      });
+  </script>
+</body>
+</html>
