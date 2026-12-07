@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Análisis POS_SE_SINCERADO — Línea de Tiempo y Alumnos</title>
+  <title>Análisis POS_SE_SINCERADO — Línea de Tiempo por Intake y Mes</title>
   <script src="https://cdn.tailwindcss.com"></script>
 </head>
 <body class="bg-slate-950 text-slate-100 min-h-screen">
@@ -54,10 +54,17 @@
 
     <!-- Filtros -->
     <section class="bg-slate-900 border border-slate-800 rounded-2xl p-4">
-      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3">
         <div>
           <label class="block text-xs text-slate-400 mb-1">Plan / Carrera</label>
           <select id="filtroCarrera" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white">
+            <option value="">Todos</option>
+          </select>
+        </div>
+
+        <div>
+          <label class="block text-xs text-slate-400 mb-1">Intake (1U / 2U / 3U)</label>
+          <select id="filtroIntake" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white">
             <option value="">Todos</option>
           </select>
         </div>
@@ -85,29 +92,40 @@
 
         <div>
           <label class="block text-xs text-slate-400 mb-1">Buscar código o curso</label>
-          <input id="filtroTexto" type="text" placeholder="Ej. 2012900297 o Salud..." class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white placeholder-slate-500" />
+          <input id="filtroTexto" type="text" placeholder="Ej. 20251U o Salud..." class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white placeholder-slate-500" />
         </div>
       </div>
     </section>
 
-    <!-- Línea de Tiempo por Mes de Inicio + Inspector de Alumnos al hacer clic -->
+    <!-- Línea de Tiempo por Intake (colapsable) -> Mes -> Curso + Inspector de Alumnos -->
     <section class="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-4">
-      <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 border-b border-slate-800 pb-3">
+      <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3 border-b border-slate-800 pb-3">
         <div>
-          <h2 class="text-base font-semibold text-white">Línea de Tiempo: Cursos y Alumnos por Mes de Inicio</h2>
+          <h2 class="text-base font-semibold text-white">Línea de Tiempo por Intake (1U: Ene–Abr · 2U: May–Ago · 3U: Set–Dic)</h2>
           <p class="text-xs text-slate-400 mt-0.5">
-            Haz clic en un mes para ver todos sus alumnos únicos o en un curso para ver los alumnos de ese curso.
+            La línea principal muestra los intakes siempre visibles; haz clic en un intake para abrir o colapsar sus meses y cursos, o en los botones para ver alumnos.
           </p>
         </div>
-        <span id="resumenTimeline" class="text-xs text-cyan-400 font-medium">0 meses · 0 cursos</span>
+        <div class="flex flex-wrap items-center gap-2">
+          <span id="resumenTimeline" class="text-xs text-cyan-400 font-medium mr-1">0 intakes · 0 meses</span>
+          <button id="btnExpandirIntakes" type="button" class="bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs px-2.5 py-1.5 rounded-lg border border-slate-700 transition">
+            Abrir todos
+          </button>
+          <button id="btnColapsarIntakes" type="button" class="bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs px-2.5 py-1.5 rounded-lg border border-slate-700 transition">
+            Colapsar todos
+          </button>
+        </div>
       </div>
 
+      <!-- Barra de navegación rápida siempre visible de Intakes -->
+      <div id="barraIntakesFija" class="flex flex-wrap items-center gap-2 pb-1"></div>
+
       <!-- Contenedor de la línea de tiempo -->
-      <div id="lineaTiempoContainer" class="relative pl-6 border-l-2 border-cyan-500/40 space-y-6 max-h-[540px] overflow-y-auto pr-2">
+      <div id="lineaTiempoContainer" class="relative pl-6 border-l-2 border-cyan-500/40 space-y-5 max-h-[620px] overflow-y-auto pr-2">
         <p class="text-xs text-slate-500">Sin datos para mostrar en la línea de tiempo.</p>
       </div>
 
-      <!-- Panel desplegado al hacer clic en un mes o curso -->
+      <!-- Panel desplegado al hacer clic en un intake, mes o curso -->
       <div id="panelAlumnosSeleccion" class="hidden bg-slate-950 border border-cyan-500/40 rounded-xl p-4 space-y-3">
         <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 border-b border-slate-800 pb-2.5">
           <div>
@@ -138,6 +156,7 @@
           <thead class="bg-slate-950 text-slate-300 sticky top-0 z-10">
             <tr>
               <th class="p-3 border-b border-slate-800">Plan / Carrera</th>
+              <th class="p-3 border-b border-slate-800">Intake</th>
               <th class="p-3 border-b border-slate-800">Mes Inicio</th>
               <th class="p-3 border-b border-slate-800">Alumno</th>
               <th class="p-3 border-b border-slate-800">Ciclo</th>
@@ -157,8 +176,33 @@
   <script>
     const JSON_GIT_URL = "./pos_se_sincerado.json";
     let allRows = [];
-    // tipo: "curso" | "mes"
+    // tipo: "curso" | "mes" | "intake"
     let selectedSlot = null;
+    // Set de intakes expandidos; si está vacío al inicio, todos colapsados o se pueden abrir al clic
+    let expandedIntakes = new Set();
+    let initializedIntakes = false;
+
+    const calcularIntake = (mesInicioStr) => {
+      const s = String(mesInicioStr || "").trim();
+      // Soporta formatos como "2025-03", "2025/03", "202503"
+      const match = s.match(/^(\d{4})[-/]?(\d{1,2})/);
+      if (!match) return "SIN_INTAKE";
+      const anio = match[1];
+      const mesNum = parseInt(match[2], 10);
+      if (mesNum >= 1 && mesNum <= 4) return `${anio}1U`;
+      if (mesNum >= 5 && mesNum <= 8) return `${anio}2U`;
+      if (mesNum >= 9 && mesNum <= 12) return `${anio}3U`;
+      return "SIN_INTAKE";
+    };
+
+    const etiquetaRangoIntake = (intakeCode) => {
+      if (!intakeCode || intakeCode === "SIN_INTAKE") return "";
+      const suf = intakeCode.slice(-2);
+      if (suf === "1U") return "Ene–Abr";
+      if (suf === "2U") return "May–Ago";
+      if (suf === "3U") return "Set–Dic";
+      return "";
+    };
 
     const pick = (row, keys, fallback = "") => {
       for (const k of keys) {
@@ -169,19 +213,24 @@
       return fallback;
     };
 
-    const mapRow = (r) => ({
-      carrera: String(pick(r, ["hm_cod_carrera", "cod_carrera", "m_cod_carrera", "h_cod_carrera"], "SIN_CARRERA")),
-      mesInicio: String(pick(r, ["mes_inicio_filtro", "mes_inicio", "vigente_mes_inicio", "m_periodo_matricula", "h_ultimo_periodo_llevado"], "SIN_MES")),
-      alumno: String(pick(r, ["hm_cod_alumno", "cod_alumno", "m_cod_alumno", "h_cod_alumno"], "SIN_ALUMNO")),
-      ciclo: String(pick(r, ["hm_ciclo", "ciclo", "m_ciclo", "h_ciclo"], "-")),
-      codCurso: String(pick(r, ["hm_cod_curso", "cod_curso", "m_cod_curso", "h_cod_curso"], "")),
-      curso: String(pick(r, ["hm_curso", "curso", "m_curso", "h_curso"], "SIN_CURSO")),
-      periodoMat: String(pick(r, ["m_periodo_matricula", "periodo_matricula", "cod_periodo"], "-")),
-      notaHist: pick(r, ["h_promedio_ultimo_intento", "promedio_ultimo_intento"], null),
-      notaMat: pick(r, ["c_promedio_matricula", "c_promedio_ultima_matricula", "promedio_matricula", "promedio"], null),
-      estadoCruce: String(pick(r, ["calc_estado_cruce", "estado_cruce", "calc_validacion_promedio"], "Registro")),
-      raw: r
-    });
+    const mapRow = (r) => {
+      const mesInicio = String(pick(r, ["mes_inicio_filtro", "mes_inicio", "vigente_mes_inicio", "m_periodo_matricula", "h_ultimo_periodo_llevado"], "SIN_MES"));
+      const intake = calcularIntake(mesInicio);
+      return {
+        carrera: String(pick(r, ["hm_cod_carrera", "cod_carrera", "m_cod_carrera", "h_cod_carrera"], "SIN_CARRERA")),
+        intake,
+        mesInicio,
+        alumno: String(pick(r, ["hm_cod_alumno", "cod_alumno", "m_cod_alumno", "h_cod_alumno"], "SIN_ALUMNO")),
+        ciclo: String(pick(r, ["hm_ciclo", "ciclo", "m_ciclo", "h_ciclo"], "-")),
+        codCurso: String(pick(r, ["hm_cod_curso", "cod_curso", "m_cod_curso", "h_cod_curso"], "")),
+        curso: String(pick(r, ["hm_curso", "curso", "m_curso", "h_curso"], "SIN_CURSO")),
+        periodoMat: String(pick(r, ["m_periodo_matricula", "periodo_matricula", "cod_periodo"], "-")),
+        notaHist: pick(r, ["h_promedio_ultimo_intento", "promedio_ultimo_intento"], null),
+        notaMat: pick(r, ["c_promedio_matricula", "c_promedio_ultima_matricula", "promedio_matricula", "promedio"], null),
+        estadoCruce: String(pick(r, ["calc_estado_cruce", "estado_cruce", "calc_validacion_promedio"], "Registro")),
+        raw: r
+      };
+    };
 
     const escapeHtml = (str) =>
       String(str ?? "")
@@ -217,21 +266,25 @@
       );
 
       panel.classList.remove("hidden");
-      if (selectedSlot.tipo === "mes") {
+      if (selectedSlot.tipo === "intake") {
+        document.getElementById("etiquetaPanelAlumnos").textContent = "Alumnos únicos del intake";
+        document.getElementById("tituloPanelAlumnos").textContent =
+          `Intake ${selectedSlot.intake} (${etiquetaRangoIntake(selectedSlot.intake)}) · ${alumnosList.length} ${alumnosList.length === 1 ? "alumno único" : "alumnos únicos"} (${selectedSlot.totalMeses} ${selectedSlot.totalMeses === 1 ? "mes" : "meses"} · ${selectedSlot.totalCursos} ${selectedSlot.totalCursos === 1 ? "curso" : "cursos"})`;
+      } else if (selectedSlot.tipo === "mes") {
         document.getElementById("etiquetaPanelAlumnos").textContent = "Alumnos únicos del mes de inicio";
         document.getElementById("tituloPanelAlumnos").textContent =
-          `Mes ${selectedSlot.mesInicio} · ${alumnosList.length} ${alumnosList.length === 1 ? "alumno único" : "alumnos únicos"} (${selectedSlot.totalCursos} ${selectedSlot.totalCursos === 1 ? "curso" : "cursos"})`;
+          `Mes ${selectedSlot.mesInicio} [${selectedSlot.intake}] · ${alumnosList.length} ${alumnosList.length === 1 ? "alumno único" : "alumnos únicos"} (${selectedSlot.totalCursos} ${selectedSlot.totalCursos === 1 ? "curso" : "cursos"})`;
       } else {
         document.getElementById("etiquetaPanelAlumnos").textContent = "Alumnos del curso seleccionado";
         document.getElementById("tituloPanelAlumnos").textContent =
-          `${selectedSlot.mesInicio} · ${selectedSlot.codCurso ? selectedSlot.codCurso + " - " : ""}${selectedSlot.curso} (${alumnosList.length} ${alumnosList.length === 1 ? "alumno" : "alumnos"})`;
+          `${selectedSlot.mesInicio} [${selectedSlot.intake}] · ${selectedSlot.codCurso ? selectedSlot.codCurso + " - " : ""}${selectedSlot.curso} (${alumnosList.length} ${alumnosList.length === 1 ? "alumno" : "alumnos"})`;
       }
 
       document.getElementById("listaAlumnosCurso").innerHTML = alumnosList.map(a => {
         const cantCursosAlu = cursosPorAlumno.get(a.alumno)?.size || 0;
-        const subInfo = selectedSlot.tipo === "mes"
-          ? `${cantCursosAlu} ${cantCursosAlu === 1 ? "curso en el mes" : "cursos en el mes"}`
-          : `Per: ${a.periodoMat} · Nota: ${a.notaMat ?? a.notaHist ?? "-"}`;
+        const subInfo = selectedSlot.tipo === "curso"
+          ? `Per: ${a.periodoMat} · Nota: ${a.notaMat ?? a.notaHist ?? "-"}`
+          : `${cantCursosAlu} ${cantCursosAlu === 1 ? "curso" : "cursos"} en el alcance`;
 
         return `
           <button type="button" data-alumno="${escapeHtml(a.alumno)}"
@@ -242,7 +295,7 @@
             </div>
             <div class="text-[11px] text-slate-300 mt-1 flex items-center justify-between gap-2">
               <span>${escapeHtml(subInfo)}</span>
-              ${selectedSlot.tipo === "mes" ? `<span class="text-amber-300 font-semibold">Nota: ${escapeHtml(a.notaMat ?? a.notaHist ?? "-")}</span>` : ""}
+              ${selectedSlot.tipo !== "curso" ? `<span class="text-amber-300 font-semibold">Nota: ${escapeHtml(a.notaMat ?? a.notaHist ?? "-")}</span>` : ""}
             </div>
             <div class="text-[10px] text-slate-400 truncate mt-0.5">${escapeHtml(a.estadoCruce)}</div>
           </button>
@@ -264,21 +317,31 @@
 
     const renderTimeline = (filtered) => {
       const container = document.getElementById("lineaTiempoContainer");
+      const barraFija = document.getElementById("barraIntakesFija");
       const resumenEl = document.getElementById("resumenTimeline");
 
       if (!filtered.length) {
         container.innerHTML = `<p class="text-xs text-slate-500">Sin datos para el filtro actual.</p>`;
-        resumenEl.textContent = "0 meses · 0 cursos";
+        barraFija.innerHTML = "";
+        resumenEl.textContent = "0 intakes · 0 meses";
         selectedSlot = null;
         renderPanelAlumnos();
         return;
       }
 
-      const mesesMap = new Map();
+      // Agrupar: intake -> mesInicio -> cursoKey -> registros
+      const intakesMap = new Map();
+      let totalMesesGlobal = 0;
       let totalCursosSlots = 0;
 
       for (const row of filtered) {
+        const intake = row.intake || "SIN_INTAKE";
         const mes = row.mesInicio || "SIN_MES";
+
+        if (!intakesMap.has(intake)) {
+          intakesMap.set(intake, new Map());
+        }
+        const mesesMap = intakesMap.get(intake);
         if (!mesesMap.has(mes)) {
           mesesMap.set(mes, new Map());
         }
@@ -286,6 +349,7 @@
         const cursoKey = `${row.codCurso}||${row.curso}`;
         if (!cursosMap.has(cursoKey)) {
           cursosMap.set(cursoKey, {
+            intake,
             mesInicio: mes,
             codCurso: row.codCurso,
             curso: row.curso,
@@ -298,91 +362,158 @@
         if (row.alumno) entry.alumnosSet.add(row.alumno);
       }
 
-      const mesesOrdenados = [...mesesMap.entries()].sort((a, b) =>
+      const intakesOrdenados = [...intakesMap.entries()].sort((a, b) =>
         String(a[0]).localeCompare(String(b[0]), undefined, { numeric: true })
       );
 
+      // En la primera carga, abrir el último intake para dar contexto sin saturar
+      if (!initializedIntakes && intakesOrdenados.length > 0) {
+        expandedIntakes.add(intakesOrdenados[intakesOrdenados.length - 1][0]);
+        initializedIntakes = true;
+      }
+
       const slotsRegistry = [];
-      container.innerHTML = mesesOrdenados.map(([mes, cursosMap]) => {
-        const cursosArr = [...cursosMap.values()].sort((a, b) => {
-          if (b.alumnosSet.size !== a.alumnosSet.size) return b.alumnosSet.size - a.alumnosSet.size;
-          return `${a.codCurso} ${a.curso}`.localeCompare(`${b.codCurso} ${b.curso}`);
-        });
-        totalCursosSlots += cursosArr.length;
 
-        const alumnosMesSet = new Set();
-        const filasMes = [];
-        cursosArr.forEach(c => {
-          c.alumnosSet.forEach(al => alumnosMesSet.add(al));
-          filasMes.push(...c.filas);
+      // Barra siempre visible de Intakes para saltar o expandir/colapsar rápido
+      barraFija.innerHTML = intakesOrdenados.map(([intake, mesesMap]) => {
+        const alumnosIntakeSet = new Set();
+        let cursosCount = 0;
+        mesesMap.forEach(cursosMap => {
+          cursosMap.forEach(c => {
+            cursosCount++;
+            c.alumnosSet.forEach(al => alumnosIntakeSet.add(al));
+          });
         });
+        const isOpen = expandedIntakes.has(intake);
+        const rango = etiquetaRangoIntake(intake);
+        return `
+          <button type="button" data-toggle-intake="${escapeHtml(intake)}"
+            class="btn-quick-intake inline-flex items-center gap-2 px-3 py-1.5 rounded-xl text-xs font-mono font-bold border transition ${
+              isOpen
+                ? "bg-cyan-500/20 text-cyan-200 border-cyan-400"
+                : "bg-slate-950 hover:bg-slate-800 text-slate-200 border-slate-700"
+            }">
+            <span>${escapeHtml(intake)}</span>
+            ${rango ? `<span class="font-sans font-normal text-[11px] text-slate-400">(${rango})</span>` : ""}
+            <span class="px-1.5 py-0.5 rounded-md bg-slate-900 text-cyan-300 text-[11px]">${alumnosIntakeSet.size} al.</span>
+            <span class="text-[10px] text-slate-400">${isOpen ? "▾" : "▸"}</span>
+          </button>
+        `;
+      }).join("");
 
-        const mesSlotIdx = slotsRegistry.length;
+      container.innerHTML = intakesOrdenados.map(([intake, mesesMap]) => {
+        const mesesOrdenados = [...mesesMap.entries()].sort((a, b) =>
+          String(a[0]).localeCompare(String(b[0]), undefined, { numeric: true })
+        );
+        totalMesesGlobal += mesesOrdenados.length;
+
+        const alumnosIntakeSet = new Set();
+        const filasIntake = [];
+        let cursosIntakeCount = 0;
+
+        mesesOrdenados.forEach(([, cursosMap]) => {
+          cursosMap.forEach(c => {
+            cursosIntakeCount++;
+            c.alumnosSet.forEach(al => alumnosIntakeSet.add(al));
+            filasIntake.push(...c.filas);
+          });
+        });
+        totalCursosSlots += cursosIntakeCount;
+
+        const intakeSlotIdx = slotsRegistry.length;
         slotsRegistry.push({
-          tipo: "mes",
-          mesInicio: mes,
-          totalCursos: cursosArr.length,
-          filas: filasMes
+          tipo: "intake",
+          intake,
+          totalMeses: mesesOrdenados.length,
+          totalCursos: cursosIntakeCount,
+          filas: filasIntake
         });
 
-        const cantAlumnosMes = alumnosMesSet.size;
-        const isMesSelected = selectedSlot &&
-          selectedSlot.tipo === "mes" &&
-          selectedSlot.mesInicio === mes;
+        const isOpen = expandedIntakes.has(intake);
+        const isIntakeSelected = selectedSlot &&
+          selectedSlot.tipo === "intake" &&
+          selectedSlot.intake === intake;
+        const rango = etiquetaRangoIntake(intake);
 
-        const cardsHtml = cursosArr.map(c => {
-          const idx = slotsRegistry.length;
-          slotsRegistry.push({
-            tipo: "curso",
-            mesInicio: c.mesInicio,
-            codCurso: c.codCurso,
-            curso: c.curso,
-            filas: c.filas
+        const mesesHtml = mesesOrdenados.map(([mes, cursosMap]) => {
+          const cursosArr = [...cursosMap.values()].sort((a, b) => {
+            if (b.alumnosSet.size !== a.alumnosSet.size) return b.alumnosSet.size - a.alumnosSet.size;
+            return `${a.codCurso} ${a.curso}`.localeCompare(`${b.codCurso} ${b.curso}`);
           });
 
-          const cantAlumnos = c.alumnosSet.size;
-          const isSelected = selectedSlot &&
-            selectedSlot.tipo === "curso" &&
-            selectedSlot.mesInicio === c.mesInicio &&
-            selectedSlot.codCurso === c.codCurso &&
-            selectedSlot.curso === c.curso;
+          const alumnosMesSet = new Set();
+          const filasMes = [];
+          cursosArr.forEach(c => {
+            c.alumnosSet.forEach(al => alumnosMesSet.add(al));
+            filasMes.push(...c.filas);
+          });
+
+          const mesSlotIdx = slotsRegistry.length;
+          slotsRegistry.push({
+            tipo: "mes",
+            intake,
+            mesInicio: mes,
+            totalCursos: cursosArr.length,
+            filas: filasMes
+          });
+
+          const cantAlumnosMes = alumnosMesSet.size;
+          const isMesSelected = selectedSlot &&
+            selectedSlot.tipo === "mes" &&
+            selectedSlot.mesInicio === mes;
+
+          const cardsHtml = cursosArr.map(c => {
+            const idx = slotsRegistry.length;
+            slotsRegistry.push({
+              tipo: "curso",
+              intake,
+              mesInicio: c.mesInicio,
+              codCurso: c.codCurso,
+              curso: c.curso,
+              filas: c.filas
+            });
+
+            const cantAlumnos = c.alumnosSet.size;
+            const isSelected = selectedSlot &&
+              selectedSlot.tipo === "curso" &&
+              selectedSlot.mesInicio === c.mesInicio &&
+              selectedSlot.codCurso === c.codCurso &&
+              selectedSlot.curso === c.curso;
+
+            return `
+              <button type="button" data-slot-idx="${idx}"
+                class="btn-timeline-item group text-left rounded-xl p-3 border transition ${
+                  isSelected
+                    ? "bg-cyan-950/60 border-cyan-400 ring-1 ring-cyan-400/50"
+                    : "bg-slate-950/90 hover:bg-slate-800/90 border-slate-800 hover:border-cyan-500/50"
+                }">
+                <div class="flex items-start justify-between gap-2">
+                  <span class="text-[11px] font-mono text-slate-400">${escapeHtml(c.codCurso || "S/C")}</span>
+                  <span class="shrink-0 inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold bg-cyan-500/15 text-cyan-300 border border-cyan-500/30">
+                    ${cantAlumnos} ${cantAlumnos === 1 ? "alumno" : "alumnos"}
+                  </span>
+                </div>
+                <div class="text-xs font-semibold text-slate-100 group-hover:text-cyan-200 mt-1.5 line-clamp-2">
+                  ${escapeHtml(c.curso)}
+                </div>
+                <div class="text-[10px] text-slate-400 mt-2">
+                  Clic para ver alumnos →
+                </div>
+              </button>
+            `;
+          }).join("");
 
           return `
-            <button type="button" data-slot-idx="${idx}"
-              class="btn-timeline-item group text-left rounded-xl p-3 border transition ${
-                isSelected
-                  ? "bg-cyan-950/60 border-cyan-400 ring-1 ring-cyan-400/50"
-                  : "bg-slate-950/90 hover:bg-slate-800/90 border-slate-800 hover:border-cyan-500/50"
-              }">
-              <div class="flex items-start justify-between gap-2">
-                <span class="text-[11px] font-mono text-slate-400">${escapeHtml(c.codCurso || "S/C")}</span>
-                <span class="shrink-0 inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold bg-cyan-500/15 text-cyan-300 border border-cyan-500/30">
-                  ${cantAlumnos} ${cantAlumnos === 1 ? "alumno" : "alumnos"}
-                </span>
-              </div>
-              <div class="text-xs font-semibold text-slate-100 group-hover:text-cyan-200 mt-1.5 line-clamp-2">
-                ${escapeHtml(c.curso)}
-              </div>
-              <div class="text-[10px] text-slate-400 mt-2">
-                Clic para ver alumnos →
-              </div>
-            </button>
-          `;
-        }).join("");
-
-        return `
-          <div class="relative">
-            <span class="absolute -left-[31px] top-1 w-3.5 h-3.5 rounded-full bg-cyan-400 ring-4 ring-slate-950"></span>
-            <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
-              <div class="flex flex-wrap items-center gap-2.5">
-                <span class="px-2.5 py-1 rounded-lg bg-cyan-500/15 border border-cyan-500/30 text-cyan-300 font-mono text-xs font-bold">
+            <div class="relative pl-5 border-l border-slate-700/80 space-y-2.5">
+              <div class="flex flex-wrap items-center gap-2">
+                <span class="px-2.5 py-0.5 rounded-lg bg-slate-800 border border-slate-700 text-cyan-300 font-mono text-xs font-bold">
                   ${escapeHtml(mes)}
                 </span>
                 <span class="text-xs text-slate-400">
                   ${cursosArr.length} ${cursosArr.length === 1 ? "curso" : "cursos"} · ${cantAlumnosMes} ${cantAlumnosMes === 1 ? "alumno" : "alumnos"}
                 </span>
                 <button type="button" data-slot-idx="${mesSlotIdx}"
-                  class="btn-timeline-item inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold border transition ${
+                  class="btn-timeline-item inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold border transition ${
                     isMesSelected
                       ? "bg-cyan-500 text-slate-950 border-cyan-300"
                       : "bg-cyan-500/15 hover:bg-cyan-500/25 text-cyan-300 border-cyan-500/30"
@@ -390,15 +521,62 @@
                   Ver ${cantAlumnosMes} ${cantAlumnosMes === 1 ? "alumno" : "alumnos"} →
                 </button>
               </div>
+              <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-2.5">
+                ${cardsHtml}
+              </div>
             </div>
-            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-2.5">
-              ${cardsHtml}
+          `;
+        }).join("");
+
+        return `
+          <div class="relative bg-slate-950/50 border border-slate-800/90 rounded-xl p-3.5 space-y-3">
+            <span class="absolute -left-[31px] top-4 w-3.5 h-3.5 rounded-full bg-cyan-400 ring-4 ring-slate-950"></span>
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div class="flex flex-wrap items-center gap-2">
+                <button type="button" data-toggle-intake="${escapeHtml(intake)}"
+                  class="btn-toggle-intake inline-flex items-center gap-2 px-3 py-1 rounded-lg bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/40 text-cyan-200 font-mono text-xs font-bold transition">
+                  <span>${isOpen ? "▾" : "▸"}</span>
+                  <span>${escapeHtml(intake)}</span>
+                  ${rango ? `<span class="font-sans font-normal text-[11px] text-cyan-300/80">${rango}</span>` : ""}
+                </button>
+                <span class="text-xs text-slate-400">
+                  ${mesesOrdenados.length} ${mesesOrdenados.length === 1 ? "mes" : "meses"} · ${cursosIntakeCount} ${cursosIntakeCount === 1 ? "curso" : "cursos"} · ${alumnosIntakeSet.size} ${alumnosIntakeSet.size === 1 ? "alumno único" : "alumnos únicos"}
+                </span>
+                <button type="button" data-slot-idx="${intakeSlotIdx}"
+                  class="btn-timeline-item inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold border transition ${
+                    isIntakeSelected
+                      ? "bg-cyan-500 text-slate-950 border-cyan-300"
+                      : "bg-cyan-500/15 hover:bg-cyan-500/25 text-cyan-300 border-cyan-500/30"
+                  }">
+                  Ver ${alumnosIntakeSet.size} ${alumnosIntakeSet.size === 1 ? "alumno" : "alumnos"} →
+                </button>
+              </div>
+              <button type="button" data-toggle-intake="${escapeHtml(intake)}"
+                class="btn-toggle-intake text-[11px] text-slate-400 hover:text-cyan-300 transition">
+                ${isOpen ? "Colapsar meses" : "Expandir meses"}
+              </button>
+            </div>
+
+            <div class="${isOpen ? "space-y-4 pt-2 border-t border-slate-800/80" : "hidden"}">
+              ${mesesHtml}
             </div>
           </div>
         `;
       }).join("");
 
-      resumenEl.textContent = `${mesesOrdenados.length} ${mesesOrdenados.length === 1 ? "mes" : "meses"} · ${totalCursosSlots} ${totalCursosSlots === 1 ? "curso en línea" : "cursos en línea"}`;
+      resumenEl.textContent = `${intakesOrdenados.length} ${intakesOrdenados.length === 1 ? "intake" : "intakes"} · ${totalMesesGlobal} ${totalMesesGlobal === 1 ? "mes" : "meses"} · ${totalCursosSlots} ${totalCursosSlots === 1 ? "curso" : "cursos"}`;
+
+      document.querySelectorAll("[data-toggle-intake]").forEach(btn => {
+        btn.addEventListener("click", () => {
+          const code = btn.getAttribute("data-toggle-intake");
+          if (expandedIntakes.has(code)) {
+            expandedIntakes.delete(code);
+          } else {
+            expandedIntakes.add(code);
+          }
+          renderTimeline(filtered);
+        });
+      });
 
       document.querySelectorAll(".btn-timeline-item").forEach(btn => {
         btn.addEventListener("click", () => {
@@ -412,8 +590,9 @@
 
       if (selectedSlot) {
         const stillExists = slotsRegistry.some(s => {
-          if (s.tipo !== selectedSlot.tipo || s.mesInicio !== selectedSlot.mesInicio) return false;
-          if (s.tipo === "mes") return true;
+          if (s.tipo !== selectedSlot.tipo) return false;
+          if (s.tipo === "intake") return s.intake === selectedSlot.intake;
+          if (s.tipo === "mes") return s.mesInicio === selectedSlot.mesInicio;
           return s.codCurso === selectedSlot.codCurso && s.curso === selectedSlot.curso;
         });
         if (!stillExists) {
@@ -425,7 +604,7 @@
 
     const populateSelect = (selectId, values, currentValue) => {
       const sel = document.getElementById(selectId);
-      const sorted = [...new Set(values.filter(v => v && v !== "-" && v !== "SIN_CURSO"))].sort((a, b) =>
+      const sorted = [...new Set(values.filter(v => v && v !== "-" && v !== "SIN_CURSO" && v !== "SIN_INTAKE"))].sort((a, b) =>
         String(a).localeCompare(String(b), undefined, { numeric: true })
       );
       sel.innerHTML = `<option value="">Todos</option>` + sorted.map(v =>
@@ -436,25 +615,31 @@
       }
     };
 
-    const updateUI = () => {
+    const getFilteredRows = () => {
       const fCarrera = document.getElementById("filtroCarrera").value;
+      const fIntake = document.getElementById("filtroIntake").value;
       const fMes = document.getElementById("filtroMesInicio").value;
       const fAlumno = document.getElementById("filtroAlumno").value;
       const fCurso = document.getElementById("filtroCurso").value;
       const fTexto = document.getElementById("filtroTexto").value.trim().toLowerCase();
 
-      const filtered = allRows.filter((row) => {
+      return allRows.filter((row) => {
         if (fCarrera && row.carrera !== fCarrera) return false;
+        if (fIntake && row.intake !== fIntake) return false;
         if (fMes && row.mesInicio !== fMes) return false;
         if (fAlumno && row.alumno !== fAlumno) return false;
         const cursoEtiqueta = `${row.codCurso} - ${row.curso}`;
         if (fCurso && cursoEtiqueta !== fCurso && row.curso !== fCurso) return false;
         if (fTexto) {
-          const hay = `${row.carrera} ${row.mesInicio} ${row.alumno} ${row.codCurso} ${row.curso} ${row.estadoCruce}`.toLowerCase();
+          const hay = `${row.carrera} ${row.intake} ${row.mesInicio} ${row.alumno} ${row.codCurso} ${row.curso} ${row.estadoCruce}`.toLowerCase();
           if (!hay.includes(fTexto)) return false;
         }
         return true;
       });
+    };
+
+    const updateUI = () => {
+      const filtered = getFilteredRows();
 
       const alumnosUnicos = new Set(filtered.map(r => r.alumno).filter(Boolean)).size;
       const cursosUnicos = new Set(filtered.map(r => `${r.codCurso}|${r.curso}`)).size;
@@ -488,6 +673,7 @@
       document.getElementById("cuerpoTabla").innerHTML = sliceRows.map(r => `
         <tr class="hover:bg-slate-800/50">
           <td class="p-3 text-slate-300">${escapeHtml(r.carrera)}</td>
+          <td class="p-3 text-emerald-300 font-mono font-semibold">${escapeHtml(r.intake)}</td>
           <td class="p-3 text-cyan-300 font-medium">${escapeHtml(r.mesInicio)}</td>
           <td class="p-3 text-white font-mono">${escapeHtml(r.alumno)}</td>
           <td class="p-3 text-slate-300">${escapeHtml(r.ciclo)}</td>
@@ -511,6 +697,7 @@
         allRows = rawData.map(mapRow);
 
         populateSelect("filtroCarrera", allRows.map(r => r.carrera), document.getElementById("filtroCarrera").value);
+        populateSelect("filtroIntake", allRows.map(r => r.intake), document.getElementById("filtroIntake").value);
         populateSelect("filtroMesInicio", allRows.map(r => r.mesInicio), document.getElementById("filtroMesInicio").value);
         populateSelect("filtroAlumno", allRows.map(r => r.alumno), document.getElementById("filtroAlumno").value);
         populateSelect("filtroCurso", allRows.map(r => r.codCurso ? `${r.codCurso} - ${r.curso}` : r.curso), document.getElementById("filtroCurso").value);
@@ -528,15 +715,33 @@
       }
     };
 
-    ["filtroCarrera", "filtroMesInicio", "filtroAlumno", "filtroCurso", "filtroTexto"].forEach(id => {
-      document.getElementById(id).addEventListener("input", updateUI);
-      document.getElementById(id).addEventListener("change", updateUI);
+    ["filtroCarrera", "filtroIntake", "filtroMesInicio", "filtroAlumno", "filtroCurso", "filtroTexto"].forEach(id => {
+      document.getElementById(id).addEventListener("input", () => {
+        const fIntake = document.getElementById("filtroIntake").value;
+        if (fIntake) expandedIntakes.add(fIntake);
+        updateUI();
+      });
+      document.getElementById(id).addEventListener("change", () => {
+        const fIntake = document.getElementById("filtroIntake").value;
+        if (fIntake) expandedIntakes.add(fIntake);
+        updateUI();
+      });
+    });
+
+    document.getElementById("btnExpandirIntakes").addEventListener("click", () => {
+      expandedIntakes = new Set(getFilteredRows().map(r => r.intake).filter(Boolean));
+      renderTimeline(getFilteredRows());
+    });
+
+    document.getElementById("btnColapsarIntakes").addEventListener("click", () => {
+      expandedIntakes.clear();
+      renderTimeline(getFilteredRows());
     });
 
     document.getElementById("btnRecargar").addEventListener("click", cargarDesdeGit);
 
     document.getElementById("btnLimpiar").addEventListener("click", () => {
-      ["filtroCarrera", "filtroMesInicio", "filtroAlumno", "filtroCurso"].forEach(id => {
+      ["filtroCarrera", "filtroIntake", "filtroMesInicio", "filtroAlumno", "filtroCurso"].forEach(id => {
         document.getElementById(id).value = "";
       });
       document.getElementById("filtroTexto").value = "";
@@ -551,9 +756,16 @@
 
     document.getElementById("btnAplicarFiltroSeleccion").addEventListener("click", () => {
       if (!selectedSlot) return;
-      const selMes = document.getElementById("filtroMesInicio");
-      if ([...selMes.options].some(o => o.value === selectedSlot.mesInicio)) {
-        selMes.value = selectedSlot.mesInicio;
+      const selIntake = document.getElementById("filtroIntake");
+      if ([...selIntake.options].some(o => o.value === selectedSlot.intake)) {
+        selIntake.value = selectedSlot.intake;
+        expandedIntakes.add(selectedSlot.intake);
+      }
+      if (selectedSlot.tipo === "mes" || selectedSlot.tipo === "curso") {
+        const selMes = document.getElementById("filtroMesInicio");
+        if ([...selMes.options].some(o => o.value === selectedSlot.mesInicio)) {
+          selMes.value = selectedSlot.mesInicio;
+        }
       }
       if (selectedSlot.tipo === "curso") {
         const cursoEtiqueta = selectedSlot.codCurso ? `${selectedSlot.codCurso} - ${selectedSlot.curso}` : selectedSlot.curso;
