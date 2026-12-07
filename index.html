@@ -15,14 +15,13 @@
           Visor Académico POS_SE_SINCERADO
         </h1>
         <p id="subtituloCarga" class="text-sm text-slate-400 mt-1">
-          Cargando datos desde <code class="text-cyan-400">./data/pos_se_sincerado.json</code>...
+          Cargando datos desde <code class="text-cyan-400">./pos_se_sincerado.json</code>...
         </p>
       </div>
       <div class="flex flex-wrap items-center gap-2">
-        <label class="cursor-pointer bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-medium px-3 py-2 rounded-lg border border-slate-700 transition">
-          Cargar JSON local
-          <input id="inputJsonLocal" type="file" accept=".json" class="hidden" />
-        </label>
+        <button id="btnRecargar" class="bg-slate-800 hover:bg-slate-700 text-slate-200 font-medium text-xs px-3.5 py-2 rounded-lg border border-slate-700 transition">
+          Actualizar desde Git
+        </button>
         <button id="btnLimpiar" class="bg-cyan-600 hover:bg-cyan-500 text-slate-950 font-semibold text-xs px-3.5 py-2 rounded-lg transition">
           Limpiar filtros
         </button>
@@ -132,6 +131,7 @@
   </div>
 
   <script>
+    const JSON_GIT_URL = "./pos_se_sincerado.json";
     let allRows = [];
 
     const pick = (row, keys, fallback = "") => {
@@ -267,24 +267,39 @@
       `).join("");
     };
 
-    const cargarDataset = (jsonObj, fuenteTexto) => {
-      const rawData = Array.isArray(jsonObj) ? jsonObj : (jsonObj.data || []);
-      allRows = rawData.map(mapRow);
+    const cargarDesdeGit = async () => {
+      document.getElementById("subtituloCarga").innerHTML =
+        `Cargando datos desde <code class="text-cyan-400">${JSON_GIT_URL}</code>...`;
+      try {
+        const res = await fetch(`${JSON_GIT_URL}?v=${Date.now()}`, { cache: "no-store" });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const jsonObj = await res.json();
+        const rawData = Array.isArray(jsonObj) ? jsonObj : (jsonObj.data || []);
+        allRows = rawData.map(mapRow);
 
-      populateSelect("filtroCarrera", allRows.map(r => r.carrera), document.getElementById("filtroCarrera").value);
-      populateSelect("filtroMesInicio", allRows.map(r => r.mesInicio), document.getElementById("filtroMesInicio").value);
-      populateSelect("filtroAlumno", allRows.map(r => r.alumno), document.getElementById("filtroAlumno").value);
-      populateSelect("filtroCurso", allRows.map(r => r.codCurso ? `${r.codCurso} - ${r.curso}` : r.curso), document.getElementById("filtroCurso").value);
+        populateSelect("filtroCarrera", allRows.map(r => r.carrera), document.getElementById("filtroCarrera").value);
+        populateSelect("filtroMesInicio", allRows.map(r => r.mesInicio), document.getElementById("filtroMesInicio").value);
+        populateSelect("filtroAlumno", allRows.map(r => r.alumno), document.getElementById("filtroAlumno").value);
+        populateSelect("filtroCurso", allRows.map(r => r.codCurso ? `${r.codCurso} - ${r.curso}` : r.curso), document.getElementById("filtroCurso").value);
 
-      document.getElementById("subtituloCarga").textContent =
-        `${fuenteTexto} · ${allRows.length.toLocaleString()} registros cargados`;
-      updateUI();
+        const generado = !Array.isArray(jsonObj) && jsonObj.generado_en ? ` · Generado: ${jsonObj.generado_en}` : "";
+        document.getElementById("subtituloCarga").textContent =
+          `Fuente Git: ${JSON_GIT_URL} · ${allRows.length.toLocaleString()} registros${generado}`;
+        updateUI();
+      } catch (err) {
+        allRows = [];
+        updateUI();
+        document.getElementById("subtituloCarga").innerHTML =
+          `No se pudo leer <code class="text-cyan-400">${JSON_GIT_URL}</code> desde el repositorio (${err.message}). Sube el archivo a la raíz del repo junto a <code class="text-slate-300">index.html</code>.`;
+      }
     };
 
     ["filtroCarrera", "filtroMesInicio", "filtroAlumno", "filtroCurso", "filtroTexto"].forEach(id => {
       document.getElementById(id).addEventListener("input", updateUI);
       document.getElementById(id).addEventListener("change", updateUI);
     });
+
+    document.getElementById("btnRecargar").addEventListener("click", cargarDesdeGit);
 
     document.getElementById("btnLimpiar").addEventListener("click", () => {
       ["filtroCarrera", "filtroMesInicio", "filtroAlumno", "filtroCurso"].forEach(id => {
@@ -294,31 +309,7 @@
       updateUI();
     });
 
-    document.getElementById("inputJsonLocal").addEventListener("change", (e) => {
-      const file = e.target.files?.[0];
-      if (!file) return;
-      const reader = new FileReader();
-      reader.onload = (ev) => {
-        try {
-          const parsed = JSON.parse(ev.target.result);
-          cargarDataset(parsed, `Archivo local: ${file.name}`);
-        } catch (err) {
-          alert("JSON inválido: " + err.message);
-        }
-      };
-      reader.readAsText(file);
-    });
-
-    fetch("./data/pos_se_sincerado.json")
-      .then((res) => {
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        return res.json();
-      })
-      .then((data) => cargarDataset(data, "Fuente: ./data/pos_se_sincerado.json"))
-      .catch((err) => {
-        document.getElementById("subtituloCarga").innerHTML =
-          `No se pudo cargar <code class="text-cyan-400">./data/pos_se_sincerado.json</code> (${err.message}). Usa <strong>Cargar JSON local</strong> para probar.`;
-      });
+    cargarDesdeGit();
   </script>
 </body>
 </html>
